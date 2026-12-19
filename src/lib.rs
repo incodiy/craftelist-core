@@ -1,0 +1,30 @@
+//! Pure Rust domain engine for Craftelist.
+//!
+//! Guarantees zero floating-point arithmetic for monetary/inventory values,
+//! zero database/network I/O, and deterministic outputs verified by Golden JSON
+//! Test Vectors shared with Flutter mobile clients (`ADR-002`, `ADR-006`).
+
+pub mod error;
+pub mod escpos;
+pub mod fefo;
+pub mod hpp;
+pub mod money;
+pub mod state_machine;
+
+pub use error::CoreError;
+pub use escpos::{
+    build_receipt_bytes, render_receipt_text, PaperWidth, ReceiptDocument, ReceiptLineItem,
+};
+pub use fefo::{
+    allocate_fefo, compute_actual_unit_cogs, ActualBatchCosting, FefoAllocationLine,
+    FefoAllocationResult, InventoryLotInput,
+};
+pub use hpp::{
+    simulate_hpp, ComponentKind, ExpandedLineResult, HppSimulationRequest, HppSimulationResult,
+    OverheadPercentages, RecipeLineInput, SubRecipeSpec, SubstitutionRule,
+};
+pub use money::{format_idr, round_idr_unit, round_scale4};
+pub use state_machine::{
+    validate_order_transition, validate_production_transition, OrderStatus, OrderTransitionContext,
+    ProductionBatchStatus,
+};

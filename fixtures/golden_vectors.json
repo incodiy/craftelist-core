@@ -1,0 +1,101 @@
+{
+  "schema_version": "1.0",
+  "description": "Cross-platform Golden JSON Test Vectors for Craftelist (Rust craftelist-core <-> Flutter Dart decimal parity, ADR-006).",
+  "hpp_bcg_reg_default": {
+    "request": {
+      "sku_code": "BCG-REG",
+      "default_recipe_multiplier": "4",
+      "default_yield_qty": "5",
+      "recipe_multiplier_override": null,
+      "selling_price_low": "55000",
+      "selling_price_high": "95000",
+      "selling_price_override": null,
+      "overheads": {
+        "labor_low": "0.20",
+        "labor_high": "0.30",
+        "ops_low": "0.10",
+        "ops_high": "0.20",
+        "risk": "0.05",
+        "profit_low": "0.30",
+        "profit_high": "0.50",
+        "benchmark_margin": "0.36"
+      },
+      "lines": [
+        { "item_code": "BHN-01", "item_name": "DCC (Colatta)", "kind": "RAW_MATERIAL", "qty_per_recipe": "150", "unit_cost": null, "package_price": "20000", "package_size": "250", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-02", "item_name": "MINYAK GORENG", "kind": "RAW_MATERIAL", "qty_per_recipe": "30", "unit_cost": null, "package_price": "45000", "package_size": "2000", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-03", "item_name": "BUTTER (Anchor)", "kind": "RAW_MATERIAL", "qty_per_recipe": "0", "unit_cost": null, "package_price": "56000", "package_size": "225", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-04", "item_name": "MARGARIN", "kind": "RAW_MATERIAL", "qty_per_recipe": "60", "unit_cost": null, "package_price": "9000", "package_size": "200", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-05", "item_name": "TELUR", "kind": "RAW_MATERIAL", "qty_per_recipe": "2", "unit_cost": null, "package_price": "30000", "package_size": "16", "weight_grams_per_unit": "50", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-06", "item_name": "GULA PASIR", "kind": "RAW_MATERIAL", "qty_per_recipe": "100", "unit_cost": null, "package_price": "20000", "package_size": "1000", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-07", "item_name": "GARAM", "kind": "RAW_MATERIAL", "qty_per_recipe": "1", "unit_cost": null, "package_price": "15000", "package_size": "1000", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-08", "item_name": "TEPUNG PRODANG", "kind": "RAW_MATERIAL", "qty_per_recipe": "100", "unit_cost": null, "package_price": "13000", "package_size": "1000", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-09", "item_name": "ESPRESSO", "kind": "RAW_MATERIAL", "qty_per_recipe": "0", "unit_cost": null, "package_price": "11000", "package_size": "10", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-10", "item_name": "COKELAT BUBUK (Van Houten)", "kind": "RAW_MATERIAL", "qty_per_recipe": "20", "unit_cost": null, "package_price": "45000", "package_size": "165", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-12", "item_name": "ALMOND SLICE", "kind": "RAW_MATERIAL", "qty_per_recipe": "5", "unit_cost": null, "package_price": "55000", "package_size": "250", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-13", "item_name": "KEJU CHEDDAR (250g)", "kind": "RAW_MATERIAL", "qty_per_recipe": "5", "unit_cost": null, "package_price": "15000", "package_size": "250", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-15", "item_name": "KACANG TANAH", "kind": "RAW_MATERIAL", "qty_per_recipe": "0", "unit_cost": null, "package_price": "7000", "package_size": "100", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "BHN-16", "item_name": "CHOCOCHIP", "kind": "RAW_MATERIAL", "qty_per_recipe": "5", "unit_cost": null, "package_price": "55000", "package_size": "500", "weight_grams_per_unit": "1", "scale_with_multiplier": true, "sub_recipe": null },
+        { "item_code": "KMS-02", "item_name": "BOX 20X10", "kind": "PACKAGING", "qty_per_recipe": "5", "unit_cost": null, "package_price": "2000", "package_size": "1", "weight_grams_per_unit": "0", "scale_with_multiplier": false, "sub_recipe": null },
+        { "item_code": "KMS-04", "item_name": "STIKER", "kind": "PACKAGING", "qty_per_recipe": "5", "unit_cost": null, "package_price": "7000", "package_size": "100", "weight_grams_per_unit": "0", "scale_with_multiplier": false, "sub_recipe": null }
+      ],
+      "substitutions": []
+    },
+    "expected": {
+      "ingredients_subtotal": "119378.1818",
+      "packaging_subtotal": "10350.0000",
+      "total_material_and_packaging": "129728.1818",
+      "total_edible_weight_grams": "2304.0000",
+      "net_weight_grams_per_unit": "460.8000",
+      "hpp_murni_batch_low": "175133.0455",
+      "hpp_murni_unit_low_rounded": "35027",
+      "hpp_murni_unit_high_rounded": "40216",
+      "net_profit_batch_low": "99866.9545",
+      "net_profit_unit_low_rounded": "19973",
+      "net_margin_pct_low": "0.3632",
+      "take_home_batch_low": "125812.5909",
+      "take_home_unit_low_rounded": "25163",
+      "benchmark_price_unit": "54729.0767",
+      "is_margin_erosion": false
+    }
+  },
+  "hpp_bcg_reg_bensdorp_substitution": {
+    "substitution": {
+      "source_item_code": "BHN-10",
+      "replacement_item_code": "BHN-11",
+      "replacement_unit_cost": null,
+      "replacement_package_price": "55000",
+      "replacement_package_size": "500"
+    },
+    "expected": {
+      "ingredients_subtotal": "106360.0000",
+      "total_material_and_packaging": "116710.0000",
+      "hpp_murni_unit_low_rounded": "31512",
+      "net_profit_unit_low_rounded": "23488",
+      "net_margin_pct_low": "0.4271",
+      "take_home_unit_low_rounded": "28157",
+      "is_margin_erosion": false
+    }
+  },
+  "hpp_margin_erosion_alert": {
+    "selling_price_override": "30000",
+    "expected": {
+      "net_profit_unit_low_rounded": "-5027",
+      "is_margin_erosion": true
+    }
+  },
+  "fefo_residual_absorption_zero_penny_drift": {
+    "item_id": "BHN-01",
+    "lot_qty": "300",
+    "lot_value": "10000",
+    "draws": ["100", "100", "100"],
+    "expected_total_cost": "10000.0000",
+    "expected_final_qty": "0.0000",
+    "expected_final_value": "0.0000"
+  },
+  "batch_actual_yield_zero_waste": {
+    "total_consumed_cost": "129728.1818",
+    "actual_yield_qty": "0",
+    "expected_unit_cogs": null,
+    "expected_waste_spoilage_expense": "129728.1818"
+  }
+}

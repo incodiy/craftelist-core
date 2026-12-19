@@ -1,0 +1,12 @@
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+/target/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
