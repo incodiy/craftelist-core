@@ -1,0 +1,28 @@
+name: CI — craftelist-core
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout craftelist-core
+        uses: actions/checkout@v4
+
+      - name: Install Rust 1.90 toolchain
+        uses: dtolnay/rust-toolchain@1.90
+        with:
+          components: rustfmt, clippy
+
+      - name: Format check
+        run: cargo fmt --check
+
+      - name: Clippy strict check
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Golden vector tests
+        run: cargo test
