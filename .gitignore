@@ -5,6 +5,7 @@
 
 # Build artifacts
 /target/
+/Cargo.lock
 
 # OS & editor files
 .DS_Store
