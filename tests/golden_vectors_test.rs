@@ -2,11 +2,11 @@ use std::str::FromStr;
 
 use chrono::{DateTime, NaiveDate, Utc};
 use craftelist_core::{
-    allocate_fefo, build_receipt_bytes, compute_actual_unit_cogs, format_idr, render_receipt_text,
-    simulate_hpp, validate_order_transition, validate_production_transition, ComponentKind,
-    CoreError, HppSimulationRequest, InventoryLotInput, OrderStatus, OrderTransitionContext,
-    PaperWidth, ProductionBatchStatus, ReceiptDocument, ReceiptLineItem, RecipeLineInput,
-    SubRecipeSpec, SubstitutionRule,
+    allocate_fefo, build_receipt_bytes, compute_actual_unit_cogs, compute_order_totals, format_idr,
+    render_receipt_text, simulate_hpp, validate_order_transition, validate_production_transition,
+    ComponentKind, CoreError, HppSimulationRequest, InventoryLotInput, OrderPricingInput,
+    OrderStatus, OrderTransitionContext, PaperWidth, ProductionBatchStatus, ReceiptDocument,
+    ReceiptLineItem, RecipeLineInput, SubRecipeSpec, SubstitutionRule,
 };
 use rust_decimal::Decimal;
 use serde_json::Value;
@@ -291,16 +291,50 @@ fn state_machines_enforce_legal_and_reject_illegal_jumps() {
         OrderStatus::Voided,
         OrderTransitionContext {
             is_same_accounting_period_or_open_shift: true,
+            is_input_error_unhandled: true,
             has_damaged_food_return: false,
         }
     )
     .is_ok());
+    // Reject Completed -> Voided when reason is not INPUT_ERROR_UNHANDLED
+    assert!(matches!(
+        validate_order_transition(
+            OrderStatus::Completed,
+            OrderStatus::Voided,
+            OrderTransitionContext {
+                is_same_accounting_period_or_open_shift: true,
+                is_input_error_unhandled: false,
+                has_damaged_food_return: false,
+            }
+        ),
+        Err(CoreError::InvalidStateTransition {
+            entity: "order",
+            ..
+        })
+    ));
+    // Reject Completed -> Voided when damaged food return is marked (SP-09)
+    assert!(matches!(
+        validate_order_transition(
+            OrderStatus::Completed,
+            OrderStatus::Voided,
+            OrderTransitionContext {
+                is_same_accounting_period_or_open_shift: true,
+                is_input_error_unhandled: true,
+                has_damaged_food_return: true,
+            }
+        ),
+        Err(CoreError::InvalidStateTransition {
+            entity: "order",
+            ..
+        })
+    ));
     assert!(matches!(
         validate_order_transition(
             OrderStatus::Completed,
             OrderStatus::Voided,
             OrderTransitionContext {
                 is_same_accounting_period_or_open_shift: false,
+                is_input_error_unhandled: true,
                 has_damaged_food_return: false,
             }
         ),
@@ -314,6 +348,7 @@ fn state_machines_enforce_legal_and_reject_illegal_jumps() {
         OrderStatus::Refunded,
         OrderTransitionContext {
             is_same_accounting_period_or_open_shift: false,
+            is_input_error_unhandled: false,
             has_damaged_food_return: true,
         }
     )
@@ -390,4 +425,28 @@ fn escpos_receipt_respects_paper_widths_and_markers() {
         assert!(bytes.starts_with(&[0x1B, b'@']));
         assert!(bytes.ends_with(&[0x1D, b'V', 66, 0]));
     }
+}
+
+#[test]
+fn order_pricing_computes_consistent_tax_service_and_delivery() {
+    let taxed = compute_order_totals(OrderPricingInput {
+        subtotal: dec("100000"),
+        delivery_fee: dec("15000"),
+        tax_enabled: true,
+        tax_rate_pct: dec("10"),
+        service_charge_pct: dec("5"),
+    });
+    assert_eq!(taxed.service_charge_amount, dec("5000.0000"));
+    assert_eq!(taxed.tax_amount, dec("10500.0000"));
+    assert_eq!(taxed.total_amount, dec("130500.0000"));
+
+    let untaxed = compute_order_totals(OrderPricingInput {
+        subtotal: dec("100000"),
+        delivery_fee: Decimal::ZERO,
+        tax_enabled: false,
+        tax_rate_pct: dec("11"),
+        service_charge_pct: dec("0"),
+    });
+    assert_eq!(untaxed.tax_amount, Decimal::ZERO);
+    assert_eq!(untaxed.total_amount, dec("100000.0000"));
 }

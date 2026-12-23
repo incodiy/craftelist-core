@@ -21,6 +21,8 @@ pub enum OrderStatus {
 pub struct OrderTransitionContext {
     /// Required for `Completed -> Voided` (`ADR-017` same accounting period or open shift).
     pub is_same_accounting_period_or_open_shift: bool,
+    /// Required for `Completed -> Voided` (`ADR-017`: only `INPUT_ERROR_UNHANDLED` allowed).
+    pub is_input_error_unhandled: bool,
     /// Marks damaged food return (never restored to sellable stock per `SP-09`).
     pub has_damaged_food_return: bool,
 }
@@ -52,7 +54,11 @@ pub fn validate_order_transition(
         (Confirmed, InProduction | Ready | Completed | Voided | Refunded) => true,
         (InProduction, Ready | Voided) => true,
         (Ready, Completed | Voided | Refunded) => true,
-        (Completed, Voided) => ctx.is_same_accounting_period_or_open_shift,
+        (Completed, Voided) => {
+            ctx.is_same_accounting_period_or_open_shift
+                && ctx.is_input_error_unhandled
+                && !ctx.has_damaged_food_return
+        }
         (Completed, Refunded) => true,
         _ => false,
     };

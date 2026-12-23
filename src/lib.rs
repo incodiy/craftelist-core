@@ -9,6 +9,7 @@ pub mod escpos;
 pub mod fefo;
 pub mod hpp;
 pub mod money;
+pub mod order_pricing;
 pub mod state_machine;
 
 pub use error::CoreError;
@@ -24,6 +25,7 @@ pub use hpp::{
     OverheadPercentages, RecipeLineInput, SubRecipeSpec, SubstitutionRule,
 };
 pub use money::{format_idr, round_idr_unit, round_scale4};
+pub use order_pricing::{compute_order_totals, OrderPricingInput, OrderPricingResult};
 pub use state_machine::{
     validate_order_transition, validate_production_transition, OrderStatus, OrderTransitionContext,
     ProductionBatchStatus,
