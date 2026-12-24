@@ -25,7 +25,10 @@ pub use hpp::{
     OverheadPercentages, RecipeLineInput, SubRecipeSpec, SubstitutionRule,
 };
 pub use money::{format_idr, round_idr_unit, round_scale4};
-pub use order_pricing::{compute_order_totals, OrderPricingInput, OrderPricingResult};
+pub use order_pricing::{
+    compute_order_totals, compute_order_totals_with_discount, compute_promo_discount,
+    OrderPricingInput, OrderPricingResult, PromoKind, PromoRuleInput,
+};
 pub use state_machine::{
     validate_order_transition, validate_production_transition, OrderStatus, OrderTransitionContext,
     ProductionBatchStatus,
