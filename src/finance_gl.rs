@@ -1,0 +1,238 @@
+//! Pure Enterprise Finance GL, depreciation, and gateway clearing math engine (`ADR-025`, `PRD-F-28`).
+//!
+//! Guarantees exact `rust_decimal` precision, strict `PRIBADI` isolation, and zero I/O.
+
+use rust_decimal::Decimal;
+use rust_decimal::RoundingStrategy;
+
+use crate::CoreError;
+
+#[derive(Debug, Clone)]
+pub struct CoaTemplateRow {
+    pub code: &'static str,
+    pub name: &'static str,
+    pub account_type: &'static str,
+    pub normal_balance: &'static str,
+}
+
+#[derive(Debug, Clone)]
+pub struct MappingTemplateRow {
+    pub event_type: &'static str,
+    pub debit_code: &'static str,
+    pub credit_code: &'static str,
+}
+
+pub const STANDARD_BAKERY_COA: &[CoaTemplateRow] = &[
+    CoaTemplateRow { code: "1100", name: "Kas & Bank Bisnis", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1110", name: "Clearing Gateway In-Transit", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1200", name: "Piutang Usaha B2B", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1210", name: "Piutang Karyawan (Kasbon)", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1300", name: "Persediaan Bahan & Barang Jadi", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1310", name: "Persediaan Dalam Perjalanan Outlet", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1500", name: "Aset Tetap Operasional", account_type: "ASSET", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "1510", name: "Akumulasi Penyusutan Aset", account_type: "ASSET", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "2100", name: "Utang Usaha Supplier", account_type: "LIABILITY", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "2110", name: "Utang Gaji & Tunjangan", account_type: "LIABILITY", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "2200", name: "Titipan DP Pre-Order", account_type: "LIABILITY", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "3100", name: "Modal Pemilik", account_type: "EQUITY", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "3200", name: "Prive Pemilik", account_type: "EQUITY", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "3300", name: "Laba Ditahan", account_type: "EQUITY", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "4100", name: "Pendapatan Penjualan", account_type: "REVENUE", normal_balance: "CREDIT" },
+    CoaTemplateRow { code: "5100", name: "HPP Langsung (Direct COGS)", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "5200", name: "Beban Waste & Selisih Opname", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "6100", name: "Beban Operasional Usaha", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "6200", name: "Beban Gaji & BPJS", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "6300", name: "Beban Penyusutan Aset", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "6400", name: "Beban Fee & PPN Gateway", account_type: "EXPENSE", normal_balance: "DEBIT" },
+    CoaTemplateRow { code: "6410", name: "Selisih Rekonsiliasi Gateway", account_type: "EXPENSE", normal_balance: "DEBIT" },
+];
+
+/// Complete 16 canonical event-to-account mapping rules (`ADR-025`).
+pub const STANDARD_MAPPING_EVENTS: &[MappingTemplateRow] = &[
+    MappingTemplateRow { event_type: "pos_sale", debit_code: "1100", credit_code: "4100" },
+    MappingTemplateRow { event_type: "pos_cogs", debit_code: "5100", credit_code: "1300" },
+    MappingTemplateRow { event_type: "purchase_receive", debit_code: "1300", credit_code: "2100" },
+    MappingTemplateRow { event_type: "supplier_payment", debit_code: "2100", credit_code: "1100" },
+    MappingTemplateRow { event_type: "waste_write_off", debit_code: "5200", credit_code: "1300" },
+    MappingTemplateRow { event_type: "stock_opname_adjustment", debit_code: "5200", credit_code: "1300" },
+    MappingTemplateRow { event_type: "stock_transfer_inter_outlet", debit_code: "1310", credit_code: "1300" },
+    MappingTemplateRow { event_type: "capex_depreciation", debit_code: "6300", credit_code: "1510" },
+    MappingTemplateRow { event_type: "cash_advance_disbursement", debit_code: "1210", credit_code: "1100" },
+    MappingTemplateRow { event_type: "payroll_accrual", debit_code: "6200", credit_code: "2110" },
+    MappingTemplateRow { event_type: "payroll_payment", debit_code: "2110", credit_code: "1100" },
+    MappingTemplateRow { event_type: "gateway_clearing_sale", debit_code: "1110", credit_code: "4100" },
+    MappingTemplateRow { event_type: "gateway_settlement", debit_code: "1100", credit_code: "1110" },
+    MappingTemplateRow { event_type: "gateway_reconciliation_variance", debit_code: "6410", credit_code: "1110" },
+    MappingTemplateRow { event_type: "owner_draw_prive", debit_code: "3200", credit_code: "1100" },
+    MappingTemplateRow { event_type: "owner_capital_deposit", debit_code: "1100", credit_code: "3100" },
+];
+
+#[derive(Debug, Clone)]
+pub struct JournalLineCheck {
+    pub debit: Decimal,
+    pub credit: Decimal,
+}
+
+#[derive(Debug, Clone)]
+pub struct SettlementLineInput {
+    pub gross_amount: Decimal,
+    pub fee_amount: Decimal,
+    pub ppn_fee_amount: Decimal,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SettlementTotals {
+    pub gross_total: Decimal,
+    pub fee_total: Decimal,
+    pub ppn_total: Decimal,
+    pub expected_net: Decimal,
+    pub variance_amount: Decimal,
+}
+
+/// Strictly blocks personal (`PRIBADI`) wallet entries from entering business GL (`ADR-025`).
+pub fn is_allocation_allowed_in_gl(allocation_or_source: &str) -> bool {
+    allocation_or_source.trim().to_ascii_uppercase() != "PRIBADI"
+}
+
+/// Validates line invariants and exact `SUM(debit) == SUM(credit)` balance.
+pub fn validate_journal_lines(lines: &[JournalLineCheck]) -> Result<(Decimal, Decimal), CoreError> {
+    if lines.len() < 2 {
+        return Err(CoreError::InvalidInput(
+            "Jurnal wajib memiliki minimal 2 baris (debit dan kredit)".to_owned(),
+        ));
+    }
+    let mut sum_dr = Decimal::ZERO;
+    let mut sum_cr = Decimal::ZERO;
+    for l in lines {
+        if l.debit < Decimal::ZERO || l.credit < Decimal::ZERO {
+            return Err(CoreError::InvalidInput(
+                "Nilai debit dan kredit tidak boleh negatif".to_owned(),
+            ));
+        }
+        if l.debit > Decimal::ZERO && l.credit > Decimal::ZERO {
+            return Err(CoreError::InvalidInput(
+                "Satu baris jurnal tidak boleh mengisi debit dan kredit sekaligus".to_owned(),
+            ));
+        }
+        sum_dr += l.debit;
+        sum_cr += l.credit;
+    }
+    if sum_dr <= Decimal::ZERO {
+        return Err(CoreError::InvalidInput(
+            "Total jurnal harus lebih dari 0".to_owned(),
+        ));
+    }
+    if sum_dr != sum_cr {
+        return Err(CoreError::InvalidInput(format!(
+            "Jurnal tidak seimbang: total debit ({sum_dr}) != total kredit ({sum_cr})"
+        )));
+    }
+    Ok((sum_dr, sum_cr))
+}
+
+/// Computes straight-line monthly asset depreciation rounded to exact whole rupiah.
+pub fn compute_straight_line_depreciation(
+    acquisition_cost: Decimal,
+    salvage_value: Decimal,
+    useful_life_months: i32,
+) -> Result<Decimal, CoreError> {
+    if useful_life_months <= 0 {
+        return Err(CoreError::InvalidInput(
+            "Masa manfaat aset wajib > 0 bulan".to_owned(),
+        ));
+    }
+    if acquisition_cost <= Decimal::ZERO || salvage_value < Decimal::ZERO {
+        return Err(CoreError::InvalidInput(
+            "Harga perolehan harus > 0 dan nilai residu tidak boleh negatif".to_owned(),
+        ));
+    }
+    let depreciable = (acquisition_cost - salvage_value).max(Decimal::ZERO);
+    Ok((depreciable / Decimal::from(useful_life_months))
+        .round_dp_with_strategy(0, RoundingStrategy::MidpointAwayFromZero))
+}
+
+/// Aggregates gateway settlement items (supporting negative refunds/chargebacks) and computes variance.
+pub fn compute_gateway_settlement_totals(
+    items: &[SettlementLineInput],
+    actual_bank_received: Decimal,
+) -> SettlementTotals {
+    let mut gross_total = Decimal::ZERO;
+    let mut fee_total = Decimal::ZERO;
+    let mut ppn_total = Decimal::ZERO;
+    for i in items {
+        gross_total += i.gross_amount;
+        fee_total += i.fee_amount;
+        ppn_total += i.ppn_fee_amount;
+    }
+    let expected_net = gross_total - fee_total - ppn_total;
+    let variance_amount = actual_bank_received - expected_net;
+    SettlementTotals {
+        gross_total,
+        fee_total,
+        ppn_total,
+        expected_net,
+        variance_amount,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enforces_balance_pribadi_isolation_depreciation_and_settlement_refunds() {
+        assert_eq!(STANDARD_MAPPING_EVENTS.len(), 16);
+        assert!(!is_allocation_allowed_in_gl("PRIBADI"));
+        assert!(!is_allocation_allowed_in_gl("pribadi"));
+        assert!(is_allocation_allowed_in_gl("BISNIS"));
+
+        let balanced = vec![
+            JournalLineCheck { debit: Decimal::from(150_000), credit: Decimal::ZERO },
+            JournalLineCheck { debit: Decimal::ZERO, credit: Decimal::from(150_000) },
+        ];
+        assert_eq!(validate_journal_lines(&balanced).unwrap(), (Decimal::from(150_000), Decimal::from(150_000)));
+
+        let unbalanced = vec![
+            JournalLineCheck { debit: Decimal::from(150_000), credit: Decimal::ZERO },
+            JournalLineCheck { debit: Decimal::ZERO, credit: Decimal::from(149_999) },
+        ];
+        assert!(validate_journal_lines(&unbalanced).is_err());
+
+        let both_sides = vec![
+            JournalLineCheck { debit: Decimal::from(100), credit: Decimal::from(100) },
+            JournalLineCheck { debit: Decimal::ZERO, credit: Decimal::ZERO },
+        ];
+        assert!(validate_journal_lines(&both_sides).is_err());
+
+        // Straight-line: (18,500,000 - 500,000) / 36 = 500,000/month
+        assert_eq!(
+            compute_straight_line_depreciation(
+                Decimal::from(18_500_000),
+                Decimal::from(500_000),
+                36
+            )
+            .unwrap(),
+            Decimal::from(500_000)
+        );
+
+        // Settlement with positive payment + negative refund + rounding variance
+        let totals = compute_gateway_settlement_totals(
+            &[
+                SettlementLineInput {
+                    gross_amount: Decimal::from(500_000),
+                    fee_amount: Decimal::from(3_500),
+                    ppn_fee_amount: Decimal::from(385),
+                },
+                SettlementLineInput {
+                    gross_amount: Decimal::from(-100_000),
+                    fee_amount: Decimal::ZERO,
+                    ppn_fee_amount: Decimal::ZERO,
+                },
+            ],
+            Decimal::from(396_100),
+        );
+        assert_eq!(totals.gross_total, Decimal::from(400_000));
+        assert_eq!(totals.expected_net, Decimal::from(396_115));
+        assert_eq!(totals.variance_amount, Decimal::from(-15));
+    }
+}

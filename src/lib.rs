@@ -8,6 +8,7 @@ pub mod entitlements;
 pub mod error;
 pub mod escpos;
 pub mod fefo;
+pub mod finance_gl;
 pub mod gateway_fee;
 pub mod hpp;
 pub mod hr_attendance;
@@ -51,6 +52,12 @@ pub use hr_payroll::{
     resolve_payroll_posting_mode, ComponentBreakdownItem, ComponentKind as PayrollComponentKind,
     EmployeePayrollCalc, EmployeePayrollInput, PayrollComponentInput, PostingMode, TerBracketInput,
     TerCategory,
+};
+pub use finance_gl::{
+    compute_gateway_settlement_totals, compute_straight_line_depreciation,
+    is_allocation_allowed_in_gl, validate_journal_lines, CoaTemplateRow, JournalLineCheck,
+    MappingTemplateRow, SettlementLineInput, SettlementTotals, STANDARD_BAKERY_COA,
+    STANDARD_MAPPING_EVENTS,
 };
 pub use pdf_payslip::{render_payslip_pdf, PayslipPdfData};
 pub use money::{format_idr, round_idr_unit, round_scale4};
