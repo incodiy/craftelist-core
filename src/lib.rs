@@ -7,6 +7,7 @@
 pub mod error;
 pub mod escpos;
 pub mod fefo;
+pub mod gateway_fee;
 pub mod hpp;
 pub mod money;
 pub mod order_pricing;
@@ -19,6 +20,11 @@ pub use escpos::{
 pub use fefo::{
     allocate_fefo, compute_actual_unit_cogs, ActualBatchCosting, FefoAllocationLine,
     FefoAllocationResult, InventoryLotInput,
+};
+pub use gateway_fee::{
+    calculate_channel_fee, default_channel_rules, fee_to_i64, provider_endpoints,
+    validate_provider_key_prefix, ChannelFeeBreakdown, ChannelFeeRule, FeeBearer, FeeCalcMode,
+    ProviderEndpointInfo,
 };
 pub use hpp::{
     simulate_hpp, ComponentKind, ExpandedLineResult, HppSimulationRequest, HppSimulationResult,
