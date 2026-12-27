@@ -192,17 +192,31 @@ pub fn default_channel_rules(provider: &str) -> Vec<ChannelFeeRule> {
     }
 }
 
+/// Parameter struct for exact gateway fee gross-up & bearer split calculation.
+#[derive(Debug, Clone, Copy)]
+pub struct ChannelFeeInput {
+    pub net_order_amount: Decimal,
+    pub fee_mode: FeeCalcMode,
+    pub flat_fee_amount: Decimal,
+    pub percent_fee_rate: Decimal,
+    pub include_ppn: bool,
+    pub tax_rate_percent: Decimal,
+    pub bearer: FeeBearer,
+    pub split_merchant_pct: Decimal,
+}
+
 /// Calculates exact gross-up fee & bearer split using `rust_decimal` (zero floating-point).
-pub fn calculate_channel_fee(
-    net_order_amount: Decimal,
-    fee_mode: FeeCalcMode,
-    flat_fee_amount: Decimal,
-    percent_fee_rate: Decimal,
-    include_ppn: bool,
-    tax_rate_percent: Decimal,
-    bearer: FeeBearer,
-    split_merchant_pct: Decimal,
-) -> Result<ChannelFeeBreakdown, CoreError> {
+pub fn calculate_channel_fee(input: ChannelFeeInput) -> Result<ChannelFeeBreakdown, CoreError> {
+    let ChannelFeeInput {
+        net_order_amount,
+        fee_mode,
+        flat_fee_amount,
+        percent_fee_rate,
+        include_ppn,
+        tax_rate_percent,
+        bearer,
+        split_merchant_pct,
+    } = input;
     if net_order_amount < Decimal::ZERO {
         return Err(CoreError::InvalidInput("Nominal order tidak boleh negatif".into()));
     }
@@ -290,33 +304,33 @@ mod tests {
         let ppn = dec("11");
 
         // Midtrans QRIS 0.7%, no PPN -> Rp 3.525
-        let qris_m = calculate_channel_fee(n, FeeCalcMode::Percent, dec("0"), dec("0.7"), false, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let qris_m = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Percent, flat_fee_amount: dec("0"), percent_fee_rate: dec("0.7"), include_ppn: false, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(qris_m.total_gateway_fee, dec("3525"));
 
         // Midtrans GoPay 2.0% + PPN 11% -> Rp 11.353
-        let gopay = calculate_channel_fee(n, FeeCalcMode::Percent, dec("0"), dec("2.0"), true, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let gopay = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Percent, flat_fee_amount: dec("0"), percent_fee_rate: dec("2.0"), include_ppn: true, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(gopay.total_gateway_fee, dec("11353"));
 
         // VA Flat Rp 4.000 + PPN 11% -> Rp 4.440
-        let va = calculate_channel_fee(n, FeeCalcMode::Flat, dec("4000"), dec("0"), true, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let va = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Flat, flat_fee_amount: dec("4000"), percent_fee_rate: dec("0"), include_ppn: true, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(va.total_gateway_fee, dec("4440"));
 
         // Card Mixed Rp 2.000 + 2.9% + PPN 11% -> Rp 18.925
-        let card = calculate_channel_fee(n, FeeCalcMode::Mixed, dec("2000"), dec("2.9"), true, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let card = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Mixed, flat_fee_amount: dec("2000"), percent_fee_rate: dec("2.9"), include_ppn: true, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(card.total_gateway_fee, dec("18925"));
 
         // Xendit QRIS 0.7% + PPN 11% -> Rp 3.916
-        let qris_x = calculate_channel_fee(n, FeeCalcMode::Percent, dec("0"), dec("0.7"), true, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let qris_x = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Percent, flat_fee_amount: dec("0"), percent_fee_rate: dec("0.7"), include_ppn: true, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(qris_x.total_gateway_fee, dec("3916"));
 
         // Xendit E-Wallet 1.5% + PPN 11% -> Rp 8.466
-        let ew = calculate_channel_fee(n, FeeCalcMode::Percent, dec("0"), dec("1.5"), true, ppn, FeeBearer::Customer, dec("50")).unwrap();
+        let ew = calculate_channel_fee(ChannelFeeInput { net_order_amount: n, fee_mode: FeeCalcMode::Percent, flat_fee_amount: dec("0"), percent_fee_rate: dec("1.5"), include_ppn: true, tax_rate_percent: ppn, bearer: FeeBearer::Customer, split_merchant_pct: dec("50") }).unwrap();
         assert_eq!(ew.total_gateway_fee, dec("8466"));
     }
 
     #[test]
     fn supports_merchant_and_split_bearers_and_configurable_tax() {
-        let b = calculate_channel_fee(dec("100000"), FeeCalcMode::Flat, dec("4000"), dec("0"), true, dec("12"), FeeBearer::Split, dec("40")).unwrap();
+        let b = calculate_channel_fee(ChannelFeeInput { net_order_amount: dec("100000"), fee_mode: FeeCalcMode::Flat, flat_fee_amount: dec("4000"), percent_fee_rate: dec("0"), include_ppn: true, tax_rate_percent: dec("12"), bearer: FeeBearer::Split, split_merchant_pct: dec("40") }).unwrap();
         // 4000 * 1.12 = 4480 -> merchant 40% = 1792, customer = 2688
         assert_eq!(b.total_gateway_fee, dec("4480"));
         assert_eq!(b.merchant_fee_amount, dec("1792"));

@@ -91,7 +91,7 @@ pub struct SettlementTotals {
 
 /// Strictly blocks personal (`PRIBADI`) wallet entries from entering business GL (`ADR-025`).
 pub fn is_allocation_allowed_in_gl(allocation_or_source: &str) -> bool {
-    allocation_or_source.trim().to_ascii_uppercase() != "PRIBADI"
+    !allocation_or_source.trim().eq_ignore_ascii_case("PRIBADI")
 }
 
 /// Validates line invariants and exact `SUM(debit) == SUM(credit)` balance.

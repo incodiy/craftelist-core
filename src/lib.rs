@@ -36,8 +36,8 @@ pub use fefo::{
 };
 pub use gateway_fee::{
     calculate_channel_fee, default_channel_rules, fee_to_i64, provider_endpoints,
-    validate_provider_key_prefix, ChannelFeeBreakdown, ChannelFeeRule, FeeBearer, FeeCalcMode,
-    ProviderEndpointInfo,
+    validate_provider_key_prefix, ChannelFeeBreakdown, ChannelFeeInput, ChannelFeeRule, FeeBearer,
+    FeeCalcMode, ProviderEndpointInfo,
 };
 pub use hpp::{
     simulate_hpp, ComponentKind, ExpandedLineResult, HppSimulationRequest, HppSimulationResult,
