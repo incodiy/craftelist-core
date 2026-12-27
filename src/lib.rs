@@ -10,6 +10,7 @@ pub mod escpos;
 pub mod fefo;
 pub mod gateway_fee;
 pub mod hpp;
+pub mod hr_attendance;
 pub mod money;
 pub mod order_pricing;
 pub mod state_machine;
@@ -37,6 +38,10 @@ pub use gateway_fee::{
 pub use hpp::{
     simulate_hpp, ComponentKind, ExpandedLineResult, HppSimulationRequest, HppSimulationResult,
     OverheadPercentages, RecipeLineInput, SubRecipeSpec, SubstitutionRule,
+};
+pub use hr_attendance::{
+    compute_attendance_timing, is_december, mask_pii_hint, next_pin_lockout_state,
+    validate_kiosk_pin, AttendanceCalcResult, ShiftTiming,
 };
 pub use money::{format_idr, round_idr_unit, round_scale4};
 pub use order_pricing::{
