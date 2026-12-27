@@ -4,6 +4,7 @@
 //! zero database/network I/O, and deterministic outputs verified by Golden JSON
 //! Test Vectors shared with Flutter mobile clients (`ADR-002`, `ADR-006`).
 
+pub mod entitlements;
 pub mod error;
 pub mod escpos;
 pub mod fefo;
@@ -13,6 +14,13 @@ pub mod money;
 pub mod order_pricing;
 pub mod state_machine;
 
+pub use entitlements::{
+    check_entitlement_access, compute_cache_ttl_seconds, evaluate_dependency_guards,
+    resolve_entitlement, shallow_merge_json, validate_allowed_tier, validate_module_config,
+    AccessDecision, DependencyEvaluation, FinanceEntitlementConfig, HrEntitlementConfig,
+    ModuleTier, MultiLevelBomEntitlementConfig, ReportingEntitlementConfig, ResolvedEntitlement,
+    WhiteLabelEntitlementConfig,
+};
 pub use error::CoreError;
 pub use escpos::{
     build_receipt_bytes, render_receipt_text, PaperWidth, ReceiptDocument, ReceiptLineItem,
