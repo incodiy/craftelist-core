@@ -11,6 +11,8 @@ pub mod fefo;
 pub mod gateway_fee;
 pub mod hpp;
 pub mod hr_attendance;
+pub mod hr_payroll;
+pub mod pdf_payslip;
 pub mod money;
 pub mod order_pricing;
 pub mod state_machine;
@@ -43,6 +45,14 @@ pub use hr_attendance::{
     compute_attendance_timing, is_december, mask_pii_hint, next_pin_lockout_state,
     validate_kiosk_pin, AttendanceCalcResult, ShiftTiming,
 };
+pub use hr_payroll::{
+    compute_component_amount, compute_employee_payroll_item, compute_overtime_pay,
+    compute_pasal17_annual_tax, lookup_ter_rate, ptkp_annual_amount, ptkp_to_ter_category,
+    resolve_payroll_posting_mode, ComponentBreakdownItem, ComponentKind as PayrollComponentKind,
+    EmployeePayrollCalc, EmployeePayrollInput, PayrollComponentInput, PostingMode, TerBracketInput,
+    TerCategory,
+};
+pub use pdf_payslip::{render_payslip_pdf, PayslipPdfData};
 pub use money::{format_idr, round_idr_unit, round_scale4};
 pub use order_pricing::{
     compute_order_totals, compute_order_totals_with_discount, compute_promo_discount,
