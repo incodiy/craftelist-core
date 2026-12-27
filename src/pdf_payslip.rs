@@ -23,7 +23,7 @@ pub struct PayslipPdfData {
     pub lines: Vec<(String, String, Decimal)>,
 }
 
-fn pdf_escape(raw: &str) -> String {
+pub(crate) fn pdf_escape(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
         let safe = match ch {

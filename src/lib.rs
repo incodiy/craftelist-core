@@ -14,6 +14,7 @@ pub mod hpp;
 pub mod hr_attendance;
 pub mod hr_payroll;
 pub mod pdf_payslip;
+pub mod report_export;
 pub mod money;
 pub mod order_pricing;
 pub mod state_machine;
