@@ -38,13 +38,19 @@ pub struct BepProjectionInput {
     pub capital_share_pct: Decimal,
     /// Forward mode: expected sales units per day.
     pub daily_target_units: Option<Decimal>,
-    /// Goal-seek mode: target payback horizon in months (30 days/month).
+    /// Goal-seek mode: target payback horizon in months.
     pub target_payback_months: Option<Decimal>,
+    /// Working days per month (`1..=31`, default `30`).
+    pub days_per_month: Option<u32>,
+    /// Conservative mode: add monthly operational BEP units before capital payback starts.
+    pub payback_after_fixed_bep: bool,
 }
 
 /// Deterministic 3-layer BEP & Payback output.
 #[derive(Debug, Clone, Serialize)]
 pub struct BepProjectionOutput {
+    pub days_per_month_used: u32,
+    pub payback_after_fixed_bep_used: bool,
     pub batch_status: BepLayerStatus,
     pub bep_batch_units: Option<u64>,
     pub batch_revenue_at_bep: Option<String>,
@@ -108,8 +114,14 @@ pub fn compute_bep_projection(input: &BepProjectionInput) -> Result<BepProjectio
         ensure_non_negative(m, "target_payback_months")?;
     }
 
+    let days_used = input.days_per_month.unwrap_or(30);
+    if !(1..=31).contains(&days_used) {
+        return Err(CoreError::InvalidInput(
+            "'days_per_month' must be between 1 and 31".to_owned(),
+        ));
+    }
     let hundred = Decimal::from(100);
-    let thirty = Decimal::from(30);
+    let days_in_month = Decimal::from(days_used);
     let contribution = round_scale4(input.selling_price_unit - input.variable_cost_per_unit);
     let allocated_fixed = round_scale4(input.monthly_fixed_cost * (exp_share / hundred));
     let net_profit_high = round_scale4(input.selling_price_unit - input.active_hpp_unit_high);
@@ -117,6 +129,8 @@ pub fn compute_bep_projection(input: &BepProjectionInput) -> Result<BepProjectio
 
     if input.selling_price_unit <= Decimal::ZERO {
         return Ok(BepProjectionOutput {
+            days_per_month_used: days_used,
+            payback_after_fixed_bep_used: input.payback_after_fixed_bep,
             batch_status: BepLayerStatus::InvalidPrice,
             bep_batch_units: None,
             batch_revenue_at_bep: None,
@@ -147,27 +161,37 @@ pub fn compute_bep_projection(input: &BepProjectionInput) -> Result<BepProjectio
             (BepLayerStatus::NonPositiveMargin, None, None)
         } else {
             let units = ceil_to_u64(allocated_fixed / contribution)?;
-            let avg_day = round2(Decimal::from(units) / thirty).normalize().to_string();
+            let avg_day = round2(Decimal::from(units) / days_in_month)
+                .normalize()
+                .to_string();
             (BepLayerStatus::Ok, Some(units), Some(avg_day))
         };
 
     // Layer 3: CapEx / Launch Capital Payback
+    let ops_buffer_units = if input.payback_after_fixed_bep {
+        bep_monthly_units.unwrap_or(0)
+    } else {
+        0
+    };
     let (payback_status, payback_units, est_days, est_months, req_per_day) =
         if eff_capital.is_zero() {
             (BepLayerStatus::ZeroCapital, None, None, None, None)
         } else if net_profit_high <= Decimal::ZERO {
             (BepLayerStatus::NonPositiveMargin, None, None, None, None)
         } else {
-            let units = ceil_to_u64(eff_capital / net_profit_high)?;
+            let base_units = ceil_to_u64(eff_capital / net_profit_high)?;
+            let units = base_units.saturating_add(ops_buffer_units);
             let units_dec = Decimal::from(units);
             let req_day = match input.target_payback_months {
-                Some(m) if m > Decimal::ZERO => Some(ceil_to_u64(units_dec / (m * thirty))?),
+                Some(m) if m > Decimal::ZERO => Some(ceil_to_u64(units_dec / (m * days_in_month))?),
                 _ => None,
             };
             match input.daily_target_units {
                 Some(d) if d > Decimal::ZERO => {
                     let days = ceil_to_u64(units_dec / d)?;
-                    let months = round2(Decimal::from(days) / thirty).normalize().to_string();
+                    let months = round2(Decimal::from(days) / days_in_month)
+                        .normalize()
+                        .to_string();
                     (BepLayerStatus::Ok, Some(units), Some(days), Some(months), req_day)
                 }
                 Some(_) => (BepLayerStatus::ZeroDailyTarget, Some(units), None, None, req_day),
@@ -176,6 +200,8 @@ pub fn compute_bep_projection(input: &BepProjectionInput) -> Result<BepProjectio
         };
 
     Ok(BepProjectionOutput {
+        days_per_month_used: days_used,
+        payback_after_fixed_bep_used: input.payback_after_fixed_bep,
         batch_status: BepLayerStatus::Ok,
         bep_batch_units: Some(bep_batch_units),
         batch_revenue_at_bep: Some(dec_str(batch_revenue)),

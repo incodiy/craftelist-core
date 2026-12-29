@@ -17,6 +17,8 @@ fn base_input() -> BepProjectionInput {
         capital_share_pct: d("20"),
         daily_target_units: Some(d("30")),
         target_payback_months: Some(d("3")),
+        days_per_month: None,
+        payback_after_fixed_bep: false,
     }
 }
 
@@ -93,4 +95,27 @@ fn bep_rejects_negative_and_out_of_range_share() {
         compute_bep_projection(&neg_cap),
         Err(CoreError::NegativeValueNotAllowed { .. })
     ));
+
+    let mut bad_days = base_input();
+    bad_days.days_per_month = Some(32);
+    assert!(matches!(
+        compute_bep_projection(&bad_days),
+        Err(CoreError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn bep_supports_custom_working_days_and_conservative_after_fixed_bep() {
+    let mut inp = base_input();
+    inp.days_per_month = Some(26);
+    inp.payback_after_fixed_bep = true;
+    let out = compute_bep_projection(&inp).unwrap();
+    assert_eq!(out.days_per_month_used, 26);
+    assert!(out.payback_after_fixed_bep_used);
+    assert_eq!(out.bep_monthly_units, Some(236));
+    assert_eq!(out.bep_monthly_daily_avg.as_deref(), Some("9.08"));
+    // 1524 base payback + 236 monthly BEP buffer = 1760 units
+    assert_eq!(out.payback_units, Some(1760));
+    assert_eq!(out.estimated_payback_days, Some(59));
+    assert_eq!(out.required_units_per_day, Some(23));
 }
