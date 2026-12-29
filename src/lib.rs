@@ -18,6 +18,7 @@ pub mod report_export;
 pub mod money;
 pub mod order_pricing;
 pub mod product_plan;
+pub mod product_plan_bep;
 pub mod product_plan_math;
 pub mod product_plan_types;
 pub mod state_machine;
@@ -74,6 +75,9 @@ pub use product_plan::{
     ChannelPreviewStatus, CostSourceKind, PlanCandidatePrice, PlanChannelPreview,
     PlanChannelRuleInput, PlanCostDriver, PlanLineCostSummary, PlanLineInput, PlanSimulationInput,
     PlanSimulationOutput,
+};
+pub use product_plan_bep::{
+    compute_bep_projection, BepLayerStatus, BepProjectionInput, BepProjectionOutput,
 };
 pub use product_plan_math::{
     apply_substitution_ratio, compute_plan_line_batch_cost, compute_unit_cost_from_pack,
