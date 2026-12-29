@@ -17,6 +17,7 @@ pub mod pdf_payslip;
 pub mod report_export;
 pub mod money;
 pub mod order_pricing;
+pub mod product_plan;
 pub mod state_machine;
 
 pub use entitlements::{
@@ -65,6 +66,11 @@ pub use money::{format_idr, round_idr_unit, round_scale4};
 pub use order_pricing::{
     compute_order_totals, compute_order_totals_with_discount, compute_promo_discount,
     OrderPricingInput, OrderPricingResult, PromoKind, PromoRuleInput,
+};
+pub use product_plan::{
+    resolve_plan_line_unit_cost, resolve_weight_grams_per_unit, simulate_product_plan,
+    CostSourceKind, PlanCandidatePrice, PlanChannelPreview, PlanChannelRuleInput, PlanCostDriver,
+    PlanLineInput, PlanSimulationInput, PlanSimulationOutput,
 };
 pub use state_machine::{
     validate_order_transition, validate_production_transition, OrderStatus, OrderTransitionContext,
