@@ -1,7 +1,8 @@
 use craftelist_core::{
     resolve_plan_line_unit_cost, resolve_weight_grams_per_unit, simulate_product_plan,
-    ComponentKind, CostSourceKind, FeeBearer, FeeCalcMode, OverheadPercentages, PlanCandidatePrice,
-    PlanChannelRuleInput, PlanLineInput, PlanSimulationInput, RecipeLineInput, SubRecipeSpec,
+    ChannelPreviewStatus, ComponentKind, CostSourceKind, FeeBearer, FeeCalcMode,
+    OverheadPercentages, PlanCandidatePrice, PlanChannelRuleInput, PlanLineInput,
+    PlanSimulationInput, RecipeLineInput, SubRecipeSpec,
 };
 use rust_decimal::Decimal;
 
@@ -132,6 +133,15 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
     let out = simulate_product_plan(&input).unwrap();
     assert!(out.price_not_set);
     assert!(!out.is_margin_erosion);
+    assert_eq!(out.net_profit_unit_low, d("0"));
+    assert_eq!(out.take_home_batch_low, d("0"));
+    assert!(!out.all_lines_packaging_warning);
+    assert_eq!(out.line_costs.len(), 2);
+    assert!(!out.best_case_reasons.is_empty());
+    assert!(!out.worst_case_reasons.is_empty());
+    assert_eq!(out.channel_preview_status, ChannelPreviewStatus::UsingBenchmark);
+    assert_eq!(out.channel_previews.len(), 1);
+    assert_eq!(out.active_channel_count, 1);
     assert_eq!(out.raw_weight_batch_grams, d("200"));
     assert_eq!(out.baked_weight_batch_grams, d("180"));
     assert_eq!(out.net_weight_grams_per_unit, d("90"));
@@ -140,7 +150,16 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
     assert_eq!(out.cost_drivers[0].item_code, "COK");
     assert_eq!(out.cost_drivers[0].potential_saving_batch, d("4000"));
     assert_eq!(out.cost_drivers[0].cheapest_moq_pack_qty, Some(d("5")));
-    assert!(out.channel_previews.is_empty());
+
+    // Verify honest NoActiveChannels & all_lines_packaging_warning
+    let mut no_ch = input.clone();
+    no_ch.channels.clear();
+    no_ch.lines.truncate(1);
+    no_ch.lines[0].kind = ComponentKind::Packaging;
+    let out_nc = simulate_product_plan(&no_ch).unwrap();
+    assert_eq!(out_nc.channel_preview_status, ChannelPreviewStatus::NoActiveChannels);
+    assert!(out_nc.channel_previews.is_empty());
+    assert!(out_nc.all_lines_packaging_warning);
 
     // Now test priced scenario with margin erosion + VA fee split across avg_order_qty=4 + sub-recipe
     let mut priced = input;
@@ -180,6 +199,7 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
     let out2 = simulate_product_plan(&priced).unwrap();
     assert!(!out2.price_not_set);
     assert!(out2.is_margin_erosion);
+    assert_eq!(out2.channel_preview_status, ChannelPreviewStatus::Ready);
     assert!(out2.net_profit_unit_high > out2.net_profit_unit_low);
     assert_eq!(out2.channel_previews.len(), 1);
     assert_eq!(out2.channel_previews[0].fee_per_unit_merchant, d("1110"));
