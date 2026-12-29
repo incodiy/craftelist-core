@@ -1,8 +1,8 @@
 use craftelist_core::{
-    resolve_plan_line_unit_cost, resolve_weight_grams_per_unit, simulate_product_plan,
-    ChannelPreviewStatus, ComponentKind, CostSourceKind, FeeBearer, FeeCalcMode,
-    OverheadPercentages, PlanCandidatePrice, PlanChannelRuleInput, PlanLineInput,
-    PlanSimulationInput, RecipeLineInput, SubRecipeSpec,
+    apply_substitution_ratio, compute_unit_cost_from_pack, resolve_plan_line_unit_cost,
+    resolve_weight_grams_per_unit, simulate_product_plan, ChannelPreviewStatus, ComponentKind,
+    CostSourceKind, FeeBearer, FeeCalcMode, OverheadPercentages, PlanCandidatePrice,
+    PlanChannelRuleInput, PlanLineInput, PlanSimulationInput, RecipeLineInput, SubRecipeSpec,
 };
 use rust_decimal::Decimal;
 
@@ -97,6 +97,8 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
                         item_name: "Cokelat".into(),
                         unit_cost: d("80"),
                         moq_pack_qty: Some(d("5")),
+                        pack_size_base_qty: Some(d("1000")),
+                        quality_tier: None,
                         is_substitution: false,
                     },
                     PlanCandidatePrice {
@@ -106,6 +108,8 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
                         item_name: "Cokelat".into(),
                         unit_cost: d("130"),
                         moq_pack_qty: None,
+                        pack_size_base_qty: None,
+                        quality_tier: None,
                         is_substitution: false,
                     },
                 ],
@@ -150,6 +154,8 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
     assert_eq!(out.cost_drivers[0].item_code, "COK");
     assert_eq!(out.cost_drivers[0].potential_saving_batch, d("4000"));
     assert_eq!(out.cost_drivers[0].cheapest_moq_pack_qty, Some(d("5")));
+    assert!(!out.cost_drivers[0].cheapest_is_substitution);
+    assert!(out.cost_drivers[0].cheapest_moq_exceeds_batch);
 
     // Verify honest NoActiveChannels & all_lines_packaging_warning
     let mut no_ch = input.clone();
@@ -190,7 +196,7 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
             }],
         }),
         sub_recipe_bake_loss_pct: Some(d("0")),
-        active_unit_cost: d("50"),
+        active_unit_cost: d("0"),
         active_source: CostSourceKind::SubRecipeExpanded,
         candidates: vec![],
         missing_cost_reason: None,
@@ -204,4 +210,19 @@ fn simulate_plan_computes_best_worst_bake_loss_zero_price_and_va_avg_qty() {
     assert_eq!(out2.channel_previews.len(), 1);
     assert_eq!(out2.channel_previews[0].fee_per_unit_merchant, d("1110"));
     assert!(out2.cost_per_100g_active > d("0"));
+    // Sub-recipe must appear in cost_drivers & line_costs with real expanded cost even when active_unit_cost=0
+    let sub_drv = out2.cost_drivers.iter().find(|x| x.item_code == "SUB-G").unwrap();
+    assert_eq!(sub_drv.batch_cost, d("5000"));
+    let sub_lc = out2.line_costs.iter().find(|x| x.item_code == "SUB-G").unwrap();
+    assert_eq!(sub_lc.batch_cost, d("5000"));
+    assert_eq!(sub_lc.active_unit_cost, d("50"));
+}
+
+#[test]
+fn pack_cost_and_substitution_ratio_math_are_exact() {
+    assert_eq!(compute_unit_cost_from_pack(d("200000"), d("1000")).unwrap(), d("200"));
+    assert_eq!(compute_unit_cost_from_pack(d("55000"), d("227")).unwrap(), d("242.2907"));
+    assert!(compute_unit_cost_from_pack(d("100"), d("0")).is_err());
+    // 0.8 g oil (Rp 22.5/g) replaces 1.0 g butter -> Rp 18/g equivalent
+    assert_eq!(apply_substitution_ratio(d("22.5"), d("0.8"), d("1")).unwrap(), d("18.0000"));
 }

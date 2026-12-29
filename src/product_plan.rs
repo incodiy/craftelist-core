@@ -9,6 +9,7 @@ use crate::error::CoreError;
 use crate::gateway_fee::{calculate_channel_fee, ChannelFeeInput};
 use crate::hpp::{simulate_hpp, ComponentKind, HppSimulationRequest, RecipeLineInput, SubRecipeSpec};
 use crate::money::{ensure_non_negative, ensure_positive, round_idr_unit, round_scale4, safe_div};
+use crate::product_plan_math::compute_plan_line_batch_cost;
 pub use crate::product_plan_types::{
     ChannelPreviewStatus, CostSourceKind, PlanCandidatePrice, PlanChannelPreview,
     PlanChannelRuleInput, PlanCostDriver, PlanLineCostSummary, PlanLineInput, PlanSimulationInput,
@@ -335,9 +336,23 @@ pub fn simulate_product_plan(input: &PlanSimulationInput) -> Result<PlanSimulati
             Decimal::ONE
         };
         let total_qty = line.qty_per_recipe * line_mult;
-        let batch_cost = line.active_unit_cost * total_qty;
+        let batch_cost = compute_plan_line_batch_cost(line, active.active_recipe_multiplier);
+        let eff_unit = if line.kind == ComponentKind::SubRecipe && total_qty > Decimal::ZERO {
+            safe_div(batch_cost, total_qty, "sub_recipe_unit_cost")?
+        } else {
+            line.active_unit_cost
+        };
         let (min_c, min_cand) = pick_extreme_cost(line, true);
-        let saving = ((line.active_unit_cost - min_c).max(Decimal::ZERO)) * total_qty;
+        let saving = if line.kind == ComponentKind::SubRecipe {
+            Decimal::ZERO
+        } else {
+            ((line.active_unit_cost - min_c).max(Decimal::ZERO)) * total_qty
+        };
+        let moq_exceeds = min_cand.is_some_and(|c| {
+            c.moq_pack_qty.is_some_and(|mq| {
+                mq * c.pack_size_base_qty.unwrap_or(Decimal::ONE) > total_qty
+            })
+        });
         let share = if mat_total > Decimal::ZERO {
             round_scale4((batch_cost / mat_total) * hundred)
         } else {
@@ -348,7 +363,7 @@ pub fn simulate_product_plan(input: &PlanSimulationInput) -> Result<PlanSimulati
             item_name: line.item_name.clone(),
             kind: line.kind,
             total_qty: round_scale4(total_qty),
-            active_unit_cost: round_scale4(line.active_unit_cost),
+            active_unit_cost: round_scale4(eff_unit),
             active_source: line.active_source,
             batch_cost: round_scale4(batch_cost),
             share_pct: share,
@@ -362,6 +377,8 @@ pub fn simulate_product_plan(input: &PlanSimulationInput) -> Result<PlanSimulati
             potential_saving_batch: round_scale4(saving),
             cheapest_label: min_cand.map(|c| c.source_label.clone()),
             cheapest_moq_pack_qty: min_cand.and_then(|c| c.moq_pack_qty),
+            cheapest_is_substitution: min_cand.is_some_and(|c| c.is_substitution),
+            cheapest_moq_exceeds_batch: moq_exceeds,
         });
     }
     cost_drivers.sort_by(|a, b| b.batch_cost.cmp(&a.batch_cost));

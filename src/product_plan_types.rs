@@ -33,6 +33,10 @@ pub struct PlanCandidatePrice {
     pub item_name: String,
     pub unit_cost: Decimal,
     pub moq_pack_qty: Option<Decimal>,
+    #[serde(default)]
+    pub pack_size_base_qty: Option<Decimal>,
+    #[serde(default)]
+    pub quality_tier: Option<String>,
     pub is_substitution: bool,
 }
 
@@ -105,6 +109,8 @@ pub struct PlanCostDriver {
     pub potential_saving_batch: Decimal,
     pub cheapest_label: Option<String>,
     pub cheapest_moq_pack_qty: Option<Decimal>,
+    pub cheapest_is_substitution: bool,
+    pub cheapest_moq_exceeds_batch: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
