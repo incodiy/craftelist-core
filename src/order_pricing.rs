@@ -18,6 +18,10 @@ pub struct PromoRuleInput {
     pub discount_value: Decimal,
     pub min_order_amount: Decimal,
     pub total_item_qty: Decimal,
+    #[serde(default)]
+    pub max_discount_amount: Option<Decimal>,
+    #[serde(default)]
+    pub bundle_min_qty: Option<Decimal>,
 }
 
 /// Inputs for server-authoritative order pricing (`ADR-002`, `ADR-017`).
@@ -43,11 +47,11 @@ pub struct OrderPricingResult {
 
 /// Computes exact promo discount clamped to `[0, subtotal]` using `rust_decimal`.
 ///
-/// - `Percent`: `subtotal * clamp(discount_value, 0..=100) / 100`
+/// - `Percent`: `min(subtotal * clamp(discount_value, 0..=100) / 100, max_discount_amount)`
 /// - `FixedAmount`: `min(discount_value, subtotal)`
-/// - `Bundle`: requires `total_item_qty >= 2`; applies `min(discount_value, subtotal)`
+/// - `Bundle`: requires `total_item_qty >= bundle_min_qty` (default `2`); applies `min(discount_value, subtotal)`
 ///
-/// Returns `Decimal::ZERO` if `subtotal < min_order_amount` or bundle qty `< 2`.
+/// Returns `Decimal::ZERO` if `subtotal < min_order_amount` or bundle qty `< bundle_min_qty`.
 pub fn compute_promo_discount(subtotal: Decimal, rule: PromoRuleInput) -> Decimal {
     let sub = round_scale4(subtotal.max(Decimal::ZERO));
     let min_ord = round_scale4(rule.min_order_amount.max(Decimal::ZERO));
@@ -59,11 +63,19 @@ pub fn compute_promo_discount(subtotal: Decimal, rule: PromoRuleInput) -> Decima
         PromoKind::Percent => {
             let hundred = Decimal::from(100);
             let pct = val.min(hundred);
-            round_scale4(sub * pct / hundred)
+            let calc = round_scale4(sub * pct / hundred);
+            match rule.max_discount_amount {
+                Some(cap) if cap > Decimal::ZERO => calc.min(round_scale4(cap)),
+                _ => calc,
+            }
         }
         PromoKind::FixedAmount => round_scale4(val),
         PromoKind::Bundle => {
-            if rule.total_item_qty < Decimal::from(2) {
+            let min_qty = rule
+                .bundle_min_qty
+                .filter(|q| *q >= Decimal::from(2))
+                .unwrap_or_else(|| Decimal::from(2));
+            if rule.total_item_qty < min_qty {
                 return Decimal::ZERO;
             }
             round_scale4(val)
@@ -130,6 +142,8 @@ mod tests {
                 discount_value: d(10),
                 min_order_amount: d(50_000),
                 total_item_qty: d(2),
+                max_discount_amount: None,
+                bundle_min_qty: None,
             },
         );
         assert_eq!(disc, round_scale4(d(10_000)));
@@ -160,6 +174,8 @@ mod tests {
                 discount_value: d(12_000),
                 min_order_amount: d(80_000),
                 total_item_qty: d(1),
+                max_discount_amount: None,
+                bundle_min_qty: None,
             },
         );
         assert_eq!(too_few, Decimal::ZERO);
@@ -171,8 +187,52 @@ mod tests {
                 discount_value: d(25_000),
                 min_order_amount: Decimal::ZERO,
                 total_item_qty: d(1),
+                max_discount_amount: None,
+                bundle_min_qty: None,
             },
         );
         assert_eq!(clamped, round_scale4(d(10_000)));
+    }
+
+    #[test]
+    fn percent_cap_and_custom_bundle_min_qty() {
+        let capped_pct = compute_promo_discount(
+            d(200_000),
+            PromoRuleInput {
+                kind: PromoKind::Percent,
+                discount_value: d(25),
+                min_order_amount: d(50_000),
+                total_item_qty: d(2),
+                max_discount_amount: Some(d(25_000)),
+                bundle_min_qty: None,
+            },
+        );
+        assert_eq!(capped_pct, round_scale4(d(25_000)));
+
+        let bundle_miss = compute_promo_discount(
+            d(150_000),
+            PromoRuleInput {
+                kind: PromoKind::Bundle,
+                discount_value: d(20_000),
+                min_order_amount: d(50_000),
+                total_item_qty: d(2),
+                max_discount_amount: None,
+                bundle_min_qty: Some(d(3)),
+            },
+        );
+        assert_eq!(bundle_miss, Decimal::ZERO);
+
+        let bundle_hit = compute_promo_discount(
+            d(150_000),
+            PromoRuleInput {
+                kind: PromoKind::Bundle,
+                discount_value: d(20_000),
+                min_order_amount: d(50_000),
+                total_item_qty: d(3),
+                max_discount_amount: None,
+                bundle_min_qty: Some(d(3)),
+            },
+        );
+        assert_eq!(bundle_hit, round_scale4(d(20_000)));
     }
 }
