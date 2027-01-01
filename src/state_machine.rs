@@ -33,6 +33,7 @@ pub enum ProductionBatchStatus {
     Planned,
     InProgress,
     Completed,
+    FailedWrittenOff,
     Cancelled,
 }
 
@@ -79,11 +80,12 @@ pub fn validate_production_transition(
     from: ProductionBatchStatus,
     to: ProductionBatchStatus,
 ) -> Result<(), CoreError> {
-    use ProductionBatchStatus::{Cancelled, Completed, InProgress, Planned};
+    use ProductionBatchStatus::{Cancelled, Completed, FailedWrittenOff, InProgress, Planned};
 
     let allowed = matches!(
         (from, to),
-        (Planned, InProgress | Cancelled) | (InProgress, Completed | Cancelled)
+        (Planned, InProgress | Cancelled)
+            | (InProgress, Completed | FailedWrittenOff | Cancelled)
     );
 
     if allowed {
@@ -95,4 +97,24 @@ pub fn validate_production_transition(
         from: format!("{from:?}"),
         to: format!("{to:?}"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{validate_production_transition, ProductionBatchStatus};
+
+    #[test]
+    fn production_batch_fsm_guards_terminal_and_failed_states() {
+        use ProductionBatchStatus::{Cancelled, Completed, FailedWrittenOff, InProgress, Planned};
+        assert!(validate_production_transition(Planned, InProgress).is_ok());
+        assert!(validate_production_transition(Planned, Cancelled).is_ok());
+        assert!(validate_production_transition(Planned, Completed).is_err());
+        assert!(validate_production_transition(Planned, FailedWrittenOff).is_err());
+        assert!(validate_production_transition(InProgress, Completed).is_ok());
+        assert!(validate_production_transition(InProgress, FailedWrittenOff).is_ok());
+        assert!(validate_production_transition(InProgress, Cancelled).is_ok());
+        assert!(validate_production_transition(Completed, Cancelled).is_err());
+        assert!(validate_production_transition(FailedWrittenOff, Completed).is_err());
+        assert!(validate_production_transition(Cancelled, InProgress).is_err());
+    }
 }
