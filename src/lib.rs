@@ -4,6 +4,7 @@
 //! zero database/network I/O, and deterministic outputs verified by Golden JSON
 //! Test Vectors shared with Flutter mobile clients (`ADR-002`, `ADR-006`).
 
+pub mod capex;
 pub mod cash_ledger;
 pub mod entitlements;
 pub mod error;
@@ -25,6 +26,12 @@ pub mod product_plan_math;
 pub mod product_plan_types;
 pub mod state_machine;
 
+pub use capex::{
+    compute_portfolio_and_allocated_roi, compute_straight_line_period_depreciation,
+    generate_depreciation_schedule, validate_capex_financials, validate_capex_transition,
+    AssetRoiAllocation, CapexStatus, DepreciationPeriodInput, DepreciationPeriodResult,
+    DepreciationScheduleRow, DepreciationStatus, PortfolioRoiResult,
+};
 pub use cash_ledger::{
     invert_cash_direction, lookup_cash_entry_rule, validate_manual_cash_entry, CashEntryRule,
     ALL_CASH_ENTRY_KINDS, MANUAL_CASH_ENTRY_KINDS,
