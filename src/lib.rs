@@ -4,6 +4,7 @@
 //! zero database/network I/O, and deterministic outputs verified by Golden JSON
 //! Test Vectors shared with Flutter mobile clients (`ADR-002`, `ADR-006`).
 
+pub mod cash_ledger;
 pub mod entitlements;
 pub mod error;
 pub mod escpos;
@@ -23,6 +24,10 @@ pub mod product_plan_math;
 pub mod product_plan_types;
 pub mod state_machine;
 
+pub use cash_ledger::{
+    invert_cash_direction, lookup_cash_entry_rule, validate_manual_cash_entry, CashEntryRule,
+    ALL_CASH_ENTRY_KINDS, MANUAL_CASH_ENTRY_KINDS,
+};
 pub use entitlements::{
     check_entitlement_access, compute_cache_ttl_seconds, evaluate_dependency_guards,
     resolve_entitlement, shallow_merge_json, validate_allowed_tier, validate_module_config,
