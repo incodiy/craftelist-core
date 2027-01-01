@@ -269,3 +269,62 @@ fn brocit_all_six_scenarios_match_workbook_exact() {
         assert!(!res.is_margin_erosion, "SKU {} should have positive margin", c.sku);
     }
 }
+
+#[test]
+fn hpp_substitution_updates_name_and_option_b_target_profit_is_monotonic() {
+    let req = HppSimulationRequest {
+        sku_code: "TEST-SUB".to_owned(),
+        default_recipe_multiplier: d("4"),
+        default_yield_qty: d("5"),
+        recipe_multiplier_override: None,
+        selling_price_low: d("55000"),
+        selling_price_high: d("55000"),
+        selling_price_override: None,
+        overheads: OverheadPercentages {
+            labor_low: d("0.20"),
+            labor_high: d("0.30"),
+            ops_low: d("0.10"),
+            ops_high: d("0.20"),
+            risk: d("0.05"),
+            profit_low: d("0.30"),
+            profit_high: d("0.50"),
+            benchmark_margin: d("0.36"),
+        },
+        lines: vec![RecipeLineInput {
+            item_code: "BHN-10".to_owned(),
+            item_name: "Cokelat Bubuk (Van Houten)".to_owned(),
+            kind: ComponentKind::RawMaterial,
+            qty_per_recipe: d("20"),
+            unit_cost: Some(d("272.7273")),
+            package_price: None,
+            package_size: None,
+            weight_grams_per_unit: Decimal::ONE,
+            scale_with_multiplier: true,
+            sub_recipe: None,
+        }],
+        substitutions: vec![craftelist_core::SubstitutionRule {
+            source_item_code: "BHN-10".to_owned(),
+            replacement_item_code: "BHN-11".to_owned(),
+            replacement_item_name: Some("Cokelat Bubuk (Bensdorp)".to_owned()),
+            replacement_unit_cost: Some(d("105")),
+            replacement_package_price: None,
+            replacement_package_size: None,
+        }],
+    };
+    let res = simulate_hpp(&req).expect("sub simulation ok");
+    assert_eq!(res.expanded_lines[0].item_code, "BHN-11");
+    assert_eq!(res.expanded_lines[0].item_name, "Cokelat Bubuk (Bensdorp)");
+    assert_eq!(res.expanded_lines[0].substituted_from.as_deref(), Some("BHN-10"));
+    assert_eq!(res.target_profit_batch_high, (res.hpp_murni_batch_high * d("0.50")).round_dp(4));
+    assert!(res.recommended_price_unit_high >= res.recommended_price_unit_low);
+
+    // Equal low/high profit & overheads must yield exact equal recommended prices (no inversion).
+    let mut eq_req = req.clone();
+    eq_req.substitutions.clear();
+    eq_req.overheads.labor_high = d("0.20");
+    eq_req.overheads.ops_high = d("0.10");
+    eq_req.overheads.profit_low = d("0.40");
+    eq_req.overheads.profit_high = d("0.40");
+    let eq_res = simulate_hpp(&eq_req).expect("equal overhead sim ok");
+    assert_eq!(eq_res.recommended_price_unit_low, eq_res.recommended_price_unit_high);
+}

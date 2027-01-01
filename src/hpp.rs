@@ -41,6 +41,8 @@ pub struct RecipeLineInput {
 pub struct SubstitutionRule {
     pub source_item_code: String,
     pub replacement_item_code: String,
+    #[serde(default)]
+    pub replacement_item_name: Option<String>,
     pub replacement_unit_cost: Option<Decimal>,
     pub replacement_package_price: Option<Decimal>,
     pub replacement_package_size: Option<Decimal>,
@@ -148,7 +150,7 @@ fn resolve_cost(
 fn resolve_line_with_sub(
     line: &RecipeLineInput,
     subs: &[SubstitutionRule],
-) -> Result<(String, Decimal, Option<String>), CoreError> {
+) -> Result<(String, String, Decimal, Option<String>), CoreError> {
     if let Some(rule) = subs.iter().find(|s| s.source_item_code == line.item_code) {
         let cost = resolve_cost(
             rule.replacement_unit_cost,
@@ -156,8 +158,16 @@ fn resolve_line_with_sub(
             rule.replacement_package_size,
             &rule.replacement_item_code,
         )?;
+        let repl_name = rule
+            .replacement_item_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&line.item_name)
+            .to_owned();
         return Ok((
             rule.replacement_item_code.clone(),
+            repl_name,
             cost,
             Some(line.item_code.clone()),
         ));
@@ -168,7 +178,7 @@ fn resolve_line_with_sub(
         line.package_size,
         &line.item_code,
     )?;
-    Ok((line.item_code.clone(), cost, None))
+    Ok((line.item_code.clone(), line.item_name.clone(), cost, None))
 }
 
 fn expand_lines(
@@ -207,7 +217,8 @@ fn expand_lines(
             out.extend(nested);
             continue;
         }
-        let (code, unit_cost, substituted_from) = resolve_line_with_sub(line, subs)?;
+        let (code, resolved_name, unit_cost, substituted_from) =
+            resolve_line_with_sub(line, subs)?;
         let batch_cost = total_qty * unit_cost;
         let weight_grams = if line.kind == ComponentKind::Packaging {
             Decimal::ZERO
@@ -216,7 +227,7 @@ fn expand_lines(
         };
         out.push(ExpandedLineResult {
             item_code: code,
-            item_name: line.item_name.clone(),
+            item_name: resolved_name,
             kind: line.kind,
             total_qty: round_scale4(total_qty),
             effective_unit_cost: round_scale4(unit_cost),
@@ -296,8 +307,10 @@ pub fn simulate_hpp(req: &HppSimulationRequest) -> Result<HppSimulationResult, C
     let hpp_unit_lo = safe_div(hpp_batch_lo, eff_yield, "hpp_unit_low")?;
     let hpp_unit_hi = safe_div(hpp_batch_hi, eff_yield, "hpp_unit_high")?;
 
+    // Option B (Enh-23): consistent markup basis against full HPP batch on both bounds
+    // (`profit_low * hpp_batch_low`, `profit_high * hpp_batch_high`), guaranteeing `rec_hi >= rec_lo`.
     let target_profit_lo = oh.profit_low * hpp_batch_lo;
-    let target_profit_hi = oh.profit_high * base;
+    let target_profit_hi = oh.profit_high * hpp_batch_hi;
     let rec_lo = safe_div(hpp_batch_lo + target_profit_lo, eff_yield, "rec_lo")?;
     let rec_hi = safe_div(hpp_batch_hi + target_profit_hi, eff_yield, "rec_hi")?;
     let bench = safe_div(hpp_unit_lo, Decimal::ONE - oh.benchmark_margin, "benchmark")?;
