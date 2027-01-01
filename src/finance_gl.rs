@@ -177,6 +177,72 @@ pub fn compute_gateway_settlement_totals(
     }
 }
 
+/// Computes the signed contribution of an `order_payments` row to clearing account `1110`.
+/// Excludes `DP_FORFEIT` (other income, not clearing) and negates `REFUND`.
+pub fn compute_net_unsettled_amount(payment_kind: &str, amount: Decimal) -> Decimal {
+    match payment_kind.trim().to_ascii_uppercase().as_str() {
+        "REFUND" => -amount.abs(),
+        "DP_FORFEIT" => Decimal::ZERO,
+        _ => amount,
+    }
+}
+
+/// Validates sign & fee invariants for a gateway settlement line item (`Enh-30`).
+pub fn validate_settlement_item(
+    item_kind: &str,
+    gross_amount: Decimal,
+    fee_amount: Decimal,
+    ppn_fee_amount: Decimal,
+) -> Result<(), CoreError> {
+    if fee_amount < Decimal::ZERO || ppn_fee_amount < Decimal::ZERO {
+        return Err(CoreError::InvalidInput(
+            "Biaya MDR dan PPN gateway tidak boleh negatif".to_owned(),
+        ));
+    }
+    match item_kind.trim().to_ascii_uppercase().as_str() {
+        "PAYMENT" => {
+            if gross_amount <= Decimal::ZERO {
+                return Err(CoreError::InvalidInput(
+                    "Nominal bruto item Pembayaran (PAYMENT) wajib lebih dari 0".to_owned(),
+                ));
+            }
+        }
+        "REFUND" | "CHARGEBACK" => {
+            if gross_amount >= Decimal::ZERO {
+                return Err(CoreError::InvalidInput(
+                    "Nominal bruto item Refund/Chargeback wajib negatif (< 0)".to_owned(),
+                ));
+            }
+        }
+        "FEE_ADJUSTMENT" => {
+            if gross_amount == Decimal::ZERO && fee_amount == Decimal::ZERO && ppn_fee_amount == Decimal::ZERO {
+                return Err(CoreError::InvalidInput(
+                    "Baris penyesuaian fee wajib memiliki nominal tidak nol".to_owned(),
+                ));
+            }
+        }
+        other => {
+            return Err(CoreError::InvalidInput(format!(
+                "Jenis item settlement '{other}' tidak dikenali"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Inverts debit/credit sides of a settlement journal for append-only batch reversal.
+pub fn invert_journal_lines(lines: &[BuiltJournalLine]) -> Vec<BuiltJournalLine> {
+    lines
+        .iter()
+        .map(|l| BuiltJournalLine {
+            account_code: l.account_code,
+            debit: l.credit,
+            credit: l.debit,
+            memo: l.memo,
+        })
+        .collect()
+}
+
 /// Returns true only for online payment gateway clearing channels (`T+1/T+2`).
 /// Excludes `CASH`, `STATIC_QRIS`, and `MANUAL_TRANSFER` to prevent double-counting with cash `1100`.
 pub fn is_online_gateway_channel(channel_type: &str) -> bool {
@@ -352,5 +418,26 @@ mod tests {
             ClosingAccountBalance { account_type: "EXPENSE".to_owned(), debit_total: Decimal::from(600_000), credit_total: Decimal::from(20_000) },
         ]);
         assert_eq!(ni, Decimal::from(370_000));
+
+        // Enh-30 settlement item sign validation, net unsettled, and journal inversion
+        assert_eq!(compute_net_unsettled_amount("FULL", Decimal::from(50_000)), Decimal::from(50_000));
+        assert_eq!(compute_net_unsettled_amount("REFUND", Decimal::from(20_000)), Decimal::from(-20_000));
+        assert_eq!(compute_net_unsettled_amount("DP_FORFEIT", Decimal::from(10_000)), Decimal::ZERO);
+
+        assert!(validate_settlement_item("PAYMENT", Decimal::from(100_000), Decimal::from(700), Decimal::from(77)).is_ok());
+        assert!(validate_settlement_item("PAYMENT", Decimal::from(-10_000), Decimal::ZERO, Decimal::ZERO).is_err());
+        assert!(validate_settlement_item("REFUND", Decimal::from(-10_000), Decimal::ZERO, Decimal::ZERO).is_ok());
+        assert!(validate_settlement_item("REFUND", Decimal::from(10_000), Decimal::ZERO, Decimal::ZERO).is_err());
+        assert!(validate_settlement_item("CHARGEBACK", Decimal::from(-5_000), Decimal::from(1_000), Decimal::ZERO).is_ok());
+        assert!(validate_settlement_item("CHARGEBACK", Decimal::from(5_000), Decimal::ZERO, Decimal::ZERO).is_err());
+        assert!(validate_settlement_item("FEE_ADJUSTMENT", Decimal::ZERO, Decimal::from(500), Decimal::ZERO).is_ok());
+        assert!(validate_settlement_item("FEE_ADJUSTMENT", Decimal::ZERO, Decimal::ZERO, Decimal::ZERO).is_err());
+        assert!(validate_settlement_item("PAYMENT", Decimal::from(10_000), Decimal::from(-1), Decimal::ZERO).is_err());
+        assert!(validate_settlement_item("UNKNOWN", Decimal::from(10_000), Decimal::ZERO, Decimal::ZERO).is_err());
+
+        let rev = invert_journal_lines(&sl_neg);
+        assert_eq!(rev.iter().map(|l| l.debit).sum::<Decimal>(), rev.iter().map(|l| l.credit).sum::<Decimal>());
+        assert_eq!(rev.iter().find(|l| l.account_code == "1110").unwrap().debit, Decimal::from(400_000));
+        assert_eq!(rev.iter().find(|l| l.account_code == "1100").unwrap().credit, Decimal::from(396_100));
     }
 }

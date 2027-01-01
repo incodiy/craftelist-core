@@ -73,11 +73,11 @@ pub use hr_payroll::{
 };
 pub use finance_gl::{
     build_gateway_settlement_journal_lines, compute_gateway_settlement_totals,
-    compute_straight_line_depreciation, compute_year_end_net_income,
-    is_allocation_allowed_in_gl, is_online_gateway_channel, validate_journal_lines,
-    BuiltJournalLine, ClosingAccountBalance, CoaTemplateRow, JournalLineCheck,
-    MappingTemplateRow, SettlementLineInput, SettlementTotals, STANDARD_BAKERY_COA,
-    STANDARD_MAPPING_EVENTS,
+    compute_net_unsettled_amount, compute_straight_line_depreciation, compute_year_end_net_income,
+    invert_journal_lines, is_allocation_allowed_in_gl, is_online_gateway_channel,
+    validate_journal_lines, validate_settlement_item, BuiltJournalLine, ClosingAccountBalance,
+    CoaTemplateRow, JournalLineCheck, MappingTemplateRow, SettlementLineInput, SettlementTotals,
+    STANDARD_BAKERY_COA, STANDARD_MAPPING_EVENTS,
 };
 pub use pdf_payslip::{render_payslip_pdf, PayslipPdfData};
 pub use money::{format_idr, round_idr_unit, round_scale4};
