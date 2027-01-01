@@ -47,7 +47,7 @@ pub const STANDARD_BAKERY_COA: &[CoaTemplateRow] = &[
     CoaTemplateRow { code: "6410", name: "Selisih Rekonsiliasi Gateway", account_type: "EXPENSE", normal_balance: "DEBIT" },
 ];
 
-/// Complete 16 canonical event-to-account mapping rules (`ADR-025`).
+/// Complete 18 canonical event-to-account mapping rules (`ADR-025`, `Enh-27` AR B2B).
 pub const STANDARD_MAPPING_EVENTS: &[MappingTemplateRow] = &[
     MappingTemplateRow { event_type: "pos_sale", debit_code: "1100", credit_code: "4100" },
     MappingTemplateRow { event_type: "pos_cogs", debit_code: "5100", credit_code: "1300" },
@@ -65,6 +65,8 @@ pub const STANDARD_MAPPING_EVENTS: &[MappingTemplateRow] = &[
     MappingTemplateRow { event_type: "gateway_reconciliation_variance", debit_code: "6410", credit_code: "1110" },
     MappingTemplateRow { event_type: "owner_draw_prive", debit_code: "3200", credit_code: "1100" },
     MappingTemplateRow { event_type: "owner_capital_deposit", debit_code: "1100", credit_code: "3100" },
+    MappingTemplateRow { event_type: "ar_invoice", debit_code: "1200", credit_code: "4100" },
+    MappingTemplateRow { event_type: "ar_payment", debit_code: "1100", credit_code: "1200" },
 ];
 
 #[derive(Debug, Clone)]
@@ -181,7 +183,7 @@ mod tests {
 
     #[test]
     fn enforces_balance_pribadi_isolation_depreciation_and_settlement_refunds() {
-        assert_eq!(STANDARD_MAPPING_EVENTS.len(), 16);
+        assert_eq!(STANDARD_MAPPING_EVENTS.len(), 18);
         assert!(!is_allocation_allowed_in_gl("PRIBADI"));
         assert!(!is_allocation_allowed_in_gl("pribadi"));
         assert!(is_allocation_allowed_in_gl("BISNIS"));

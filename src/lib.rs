@@ -18,6 +18,7 @@ pub mod pdf_payslip;
 pub mod report_export;
 pub mod money;
 pub mod order_pricing;
+pub mod payables;
 pub mod product_plan;
 pub mod product_plan_bep;
 pub mod product_plan_math;
@@ -74,6 +75,11 @@ pub use money::{format_idr, round_idr_unit, round_scale4};
 pub use order_pricing::{
     compute_order_totals, compute_order_totals_with_discount, compute_promo_discount,
     OrderPricingInput, OrderPricingResult, PromoKind, PromoRuleInput,
+};
+pub use payables::{
+    classify_aging_bucket, compute_days_overdue, compute_installment_snapshots,
+    derive_receivable_effective_status, validate_reversal_reason, validate_settlement_amount,
+    AgingBucket, InstallmentLedgerPoint, InstallmentSnapshot,
 };
 pub use product_plan::{
     resolve_plan_line_unit_cost, resolve_weight_grams_per_unit, simulate_product_plan,

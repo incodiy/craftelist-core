@@ -20,6 +20,7 @@ pub const ALL_CASH_ENTRY_KINDS: &[&str] = &[
     "CAPEX_OUT",
     "EMPLOYEE_CASH_ADVANCE",
     "PAYROLL_EXPENSE",
+    "AR_PAYMENT",
 ];
 
 pub const MANUAL_CASH_ENTRY_KINDS: &[&str] = &[
@@ -123,6 +124,15 @@ pub fn lookup_cash_entry_rule(entry_kind: &str) -> Option<CashEntryRule> {
             affects_pnl_payroll: false,
             source_module_hint: "Pesanan & POS (/orders)",
         }),
+        "AR_PAYMENT" => Some(CashEntryRule {
+            entry_kind: "AR_PAYMENT",
+            allocation: "BISNIS",
+            normal_direction: "IN",
+            is_manual_allowed: false,
+            affects_pnl_opex: false,
+            affects_pnl_payroll: false,
+            source_module_hint: "Utang & Piutang (/finance/payables-ar)",
+        }),
         "REFUND_OUT" => Some(CashEntryRule {
             entry_kind: "REFUND_OUT",
             allocation: "BISNIS",
@@ -210,7 +220,7 @@ mod tests {
 
     #[test]
     fn validates_manual_matrix_and_blocks_system_kinds() {
-        assert_eq!(ALL_CASH_ENTRY_KINDS.len(), 11);
+        assert_eq!(ALL_CASH_ENTRY_KINDS.len(), 12);
         assert_eq!(MANUAL_CASH_ENTRY_KINDS.len(), 4);
 
         let r = validate_manual_cash_entry(
