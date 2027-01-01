@@ -72,8 +72,10 @@ pub use hr_payroll::{
     TerCategory,
 };
 pub use finance_gl::{
-    compute_gateway_settlement_totals, compute_straight_line_depreciation,
-    is_allocation_allowed_in_gl, validate_journal_lines, CoaTemplateRow, JournalLineCheck,
+    build_gateway_settlement_journal_lines, compute_gateway_settlement_totals,
+    compute_straight_line_depreciation, compute_year_end_net_income,
+    is_allocation_allowed_in_gl, is_online_gateway_channel, validate_journal_lines,
+    BuiltJournalLine, ClosingAccountBalance, CoaTemplateRow, JournalLineCheck,
     MappingTemplateRow, SettlementLineInput, SettlementTotals, STANDARD_BAKERY_COA,
     STANDARD_MAPPING_EVENTS,
 };

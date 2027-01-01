@@ -177,6 +177,93 @@ pub fn compute_gateway_settlement_totals(
     }
 }
 
+/// Returns true only for online payment gateway clearing channels (`T+1/T+2`).
+/// Excludes `CASH`, `STATIC_QRIS`, and `MANUAL_TRANSFER` to prevent double-counting with cash `1100`.
+pub fn is_online_gateway_channel(channel_type: &str) -> bool {
+    matches!(
+        channel_type.trim().to_ascii_uppercase().as_str(),
+        "DYNAMIC_QRIS" | "VIRTUAL_ACCOUNT" | "EWALLET"
+    )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuiltJournalLine {
+    pub account_code: &'static str,
+    pub debit: Decimal,
+    pub credit: Decimal,
+    pub memo: &'static str,
+}
+
+/// Builds a single strictly balanced compound journal entry for a gateway settlement batch:
+/// - `Dr 1100` (`net_received`)
+/// - `Dr 6400` (`fee_total + ppn_total`)
+/// - `Dr 6410` if `variance < 0` (bank received less than expected) or `Cr 6410` if `variance > 0`
+/// - `Cr 1110` (`gross_total`, or `Dr 1110` when net batch is negative due to refunds)
+pub fn build_gateway_settlement_journal_lines(
+    gross_total: Decimal,
+    fee_total: Decimal,
+    ppn_total: Decimal,
+    net_received: Decimal,
+) -> Result<(Vec<BuiltJournalLine>, Decimal), CoreError> {
+    let total_fee = fee_total + ppn_total;
+    if total_fee < Decimal::ZERO {
+        return Err(CoreError::InvalidInput(
+            "Total fee dan PPN gateway tidak boleh negatif".to_owned(),
+        ));
+    }
+    let expected_net = gross_total - total_fee;
+    let variance = net_received - expected_net;
+    let mut lines = Vec::new();
+
+    if net_received > Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "1100", debit: net_received, credit: Decimal::ZERO, memo: "Kas bersih settlement bank" });
+    } else if net_received < Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "1100", debit: Decimal::ZERO, credit: -net_received, memo: "Debet balik settlement negatif" });
+    }
+    if total_fee > Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "6400", debit: total_fee, credit: Decimal::ZERO, memo: "Beban MDR & PPN gateway" });
+    }
+    if variance < Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "6410", debit: -variance, credit: Decimal::ZERO, memo: "Selisih kurang settlement" });
+    } else if variance > Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "6410", debit: Decimal::ZERO, credit: variance, memo: "Selisih lebih settlement" });
+    }
+    if gross_total > Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "1110", debit: Decimal::ZERO, credit: gross_total, memo: "Pelunasan clearing gateway" });
+    } else if gross_total < Decimal::ZERO {
+        lines.push(BuiltJournalLine { account_code: "1110", debit: -gross_total, credit: Decimal::ZERO, memo: "Pembalikan clearing refund" });
+    }
+
+    if lines.len() >= 2 {
+        let checks: Vec<JournalLineCheck> = lines
+            .iter()
+            .map(|l| JournalLineCheck { debit: l.debit, credit: l.credit })
+            .collect();
+        validate_journal_lines(&checks)?;
+    }
+    Ok((lines, variance))
+}
+
+#[derive(Debug, Clone)]
+pub struct ClosingAccountBalance {
+    pub account_type: String,
+    pub debit_total: Decimal,
+    pub credit_total: Decimal,
+}
+
+/// Computes exact net income (`SUM(REVENUE credit-debit) - SUM(EXPENSE debit-credit)`) for Year-End Closing.
+pub fn compute_year_end_net_income(balances: &[ClosingAccountBalance]) -> Decimal {
+    let mut net = Decimal::ZERO;
+    for b in balances {
+        match b.account_type.as_str() {
+            "REVENUE" => net += b.credit_total - b.debit_total,
+            "EXPENSE" => net -= b.debit_total - b.credit_total,
+            _ => {}
+        }
+    }
+    net
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +323,34 @@ mod tests {
         assert_eq!(totals.gross_total, Decimal::from(400_000));
         assert_eq!(totals.expected_net, Decimal::from(396_115));
         assert_eq!(totals.variance_amount, Decimal::from(-15));
+
+        assert!(is_online_gateway_channel("DYNAMIC_QRIS"));
+        assert!(is_online_gateway_channel("VIRTUAL_ACCOUNT"));
+        assert!(is_online_gateway_channel("EWALLET"));
+        assert!(!is_online_gateway_channel("CASH"));
+        assert!(!is_online_gateway_channel("STATIC_QRIS"));
+        assert!(!is_online_gateway_channel("MANUAL_TRANSFER"));
+
+        // Compound settlement with negative variance (bank received 15 less than expected)
+        let (sl_neg, var_neg) = build_gateway_settlement_journal_lines(
+            Decimal::from(400_000), Decimal::from(3_500), Decimal::from(385), Decimal::from(396_100),
+        ).unwrap();
+        assert_eq!(var_neg, Decimal::from(-15));
+        assert_eq!(sl_neg.iter().map(|l| l.debit).sum::<Decimal>(), sl_neg.iter().map(|l| l.credit).sum::<Decimal>());
+        assert_eq!(sl_neg.iter().find(|l| l.account_code == "1110").unwrap().credit, Decimal::from(400_000));
+
+        // Compound settlement with positive variance (bank received 100 more)
+        let (sl_pos, var_pos) = build_gateway_settlement_journal_lines(
+            Decimal::from(400_000), Decimal::from(3_500), Decimal::from(385), Decimal::from(396_215),
+        ).unwrap();
+        assert_eq!(var_pos, Decimal::from(100));
+        assert_eq!(sl_pos.iter().find(|l| l.account_code == "6410").unwrap().credit, Decimal::from(100));
+
+        // Year-end net income
+        let ni = compute_year_end_net_income(&[
+            ClosingAccountBalance { account_type: "REVENUE".to_owned(), debit_total: Decimal::from(50_000), credit_total: Decimal::from(1_000_000) },
+            ClosingAccountBalance { account_type: "EXPENSE".to_owned(), debit_total: Decimal::from(600_000), credit_total: Decimal::from(20_000) },
+        ]);
+        assert_eq!(ni, Decimal::from(370_000));
     }
 }
