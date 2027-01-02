@@ -16,6 +16,7 @@ pub mod hpp;
 pub mod hr_attendance;
 pub mod hr_payroll;
 pub mod pdf_payslip;
+pub mod pnl;
 pub mod report_export;
 pub mod money;
 pub mod order_pricing;
@@ -80,6 +81,10 @@ pub use finance_gl::{
     STANDARD_BAKERY_COA, STANDARD_MAPPING_EVENTS,
 };
 pub use pdf_payslip::{render_payslip_pdf, PayslipPdfData};
+pub use pnl::{
+    compute_margin_pct, compute_period_delta, compute_pnl_totals, PnlAmountsInput,
+    PnlComputedTotals, PnlPeriodDelta,
+};
 pub use money::{format_idr, round_idr_unit, round_scale4};
 pub use order_pricing::{
     compute_order_totals, compute_order_totals_with_discount, compute_promo_discount,
